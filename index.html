@@ -1,0 +1,474 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>小红书封面生成器 · Archery</title>
+<style>
+  :root{
+    --bg:#0f1115; --panel:#171a21; --panel2:#1f2430; --line:#2a3140;
+    --text:#e8ecf3; --muted:#8b94a7; --accent:#3b82f6; --accent2:#f5b301;
+    --radius:12px;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%}
+  body{background:var(--bg);color:var(--text);font:14px/1.5 -apple-system,"PingFang SC","Microsoft YaHei",sans-serif;display:flex;flex-direction:column}
+  header{padding:14px 22px;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+  header h1{font-size:17px;margin:0;font-weight:800;letter-spacing:.5px}
+  header .tag{font-size:12px;color:var(--muted)}
+  .wrap{flex:1;display:flex;min-height:0}
+  .side{width:340px;flex-shrink:0;background:var(--panel);border-right:1px solid var(--line);overflow-y:auto;padding:18px}
+  .stage{flex:1;display:flex;align-items:center;justify-content:center;padding:26px;overflow:auto;background:radial-gradient(circle at 50% 30%,#1a1f29,#0f1115)}
+  .canvas-host{position:relative;box-shadow:0 16px 50px rgba(0,0,0,.55);border-radius:4px;overflow:hidden;cursor:grab}
+  .canvas-host.dragging{cursor:grabbing}
+  canvas{display:block;max-width:100%;max-height:78vh}
+  .section{margin-bottom:20px}
+  .section h3{font-size:11px;text-transform:uppercase;letter-spacing:1px;color:var(--muted);margin:0 0 9px}
+  label{display:block;font-size:12px;color:var(--muted);margin:10px 0 5px}
+  input[type=text],textarea,select{width:100%;background:var(--panel2);border:1px solid var(--line);color:var(--text);border-radius:8px;padding:9px 10px;font:13px/1.4 inherit;outline:none}
+  input[type=text]:focus,textarea:focus,select:focus{border-color:var(--accent)}
+  textarea{resize:vertical;min-height:64px}
+  .seg{display:flex;gap:6px;flex-wrap:wrap}
+  .seg button{flex:1;min-width:64px;background:var(--panel2);border:1px solid var(--line);color:var(--muted);padding:8px 6px;border-radius:8px;cursor:pointer;font:12px inherit;transition:.15s}
+  .seg button.on{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:700}
+  .row{display:flex;gap:10px}
+  .row>*{flex:1}
+  .hint{font-size:11px;color:var(--muted);margin-top:4px;line-height:1.45}
+  .swatches{display:flex;gap:8px;margin-top:6px}
+  .swatch{width:26px;height:26px;border-radius:50%;border:2px solid transparent;cursor:pointer}
+  .swatch.on{border-color:#fff}
+  .range{display:flex;align-items:center;gap:10px}
+  .range input{flex:1}
+  .btns{display:flex;gap:8px;margin-top:8px}
+  .btn{flex:1;padding:11px;border-radius:9px;border:none;cursor:pointer;font:13px/1 inherit;font-weight:700}
+  .btn.primary{background:var(--accent);color:#fff}
+  .btn.ghost{background:var(--panel2);color:var(--text);border:1px solid var(--line)}
+  .btn:active{transform:translateY(1px)}
+  .drop{border:1.5px dashed var(--line);border-radius:10px;padding:18px;text-align:center;color:var(--muted);cursor:pointer;transition:.15s}
+  .drop.over{border-color:var(--accent);background:rgba(59,130,246,.08);color:var(--text)}
+  .mini{font-size:11px;color:var(--muted)}
+  details{margin-top:6px;border-top:1px solid var(--line);padding-top:10px}
+  summary{cursor:pointer;font-size:12px;color:var(--muted)}
+  .badge{display:inline-block;background:var(--panel2);border:1px solid var(--line);border-radius:20px;padding:2px 10px;font-size:11px;color:var(--muted)}
+</style>
+</head>
+<body>
+<header>
+  <h1>小红书封面生成器</h1>
+  <span class="tag">射箭内容 · 三套模板 · 一键导出竖版/横版</span>
+  <span class="badge" id="sizeBadge">1080×1440</span>
+</header>
+<div class="wrap">
+  <aside class="side">
+
+    <div class="section">
+      <h3>① 模板</h3>
+      <div class="seg" id="tplSeg">
+        <button data-tpl="news" class="on">一周资讯</button>
+        <button data-tpl="tips">射箭技巧</button>
+        <button data-tpl="people">射箭人物</button>
+      </div>
+    </div>
+
+    <div class="section">
+      <h3>② 尺寸</h3>
+      <div class="seg" id="sizeSeg">
+        <button data-size="3:4" class="on">竖版 3:4</button>
+        <button data-size="16:9">横版 16:9</button>
+        <button data-size="9:16">竖版 9:16</button>
+      </div>
+    </div>
+
+    <div class="section">
+      <h3>③ 主图</h3>
+      <div class="drop" id="drop">点击或拖入图片<br><span class="mini">建议用高清原图，越大越清晰</span></div>
+      <input type="file" id="file" accept="image/*" hidden>
+      <div class="range" style="margin-top:10px">
+        <span class="mini">缩放</span>
+        <input type="range" id="zoom" min="100" max="300" value="100">
+      </div>
+      <div class="hint">在预览图上按住拖动可调整画面位置。</div>
+      <details id="circleWrap" style="display:none">
+        <summary>技巧模板 · 圆形细节图（可选）</summary>
+        <div class="drop" id="dropCircle" style="margin-top:8px">点击或拖入细节图</div>
+        <input type="file" id="fileCircle" accept="image/*" hidden>
+      </details>
+    </div>
+
+    <div class="section">
+      <h3>④ 文案</h3>
+      <div id="fields"></div>
+    </div>
+
+    <div class="section">
+      <h3>⑤ 强调色</h3>
+      <div class="swatches" id="swatches"></div>
+      <div class="hint">在标题中用 <b>*星号*</b> 包住的文字会用强调色高亮。例如：<br>90%人忽略的细节\n*1招改善左右跑箭*</div>
+    </div>
+
+    <div class="section">
+      <h3>⑥ 导出</h3>
+      <div class="btns">
+        <button class="btn primary" id="exportOne">导出当前</button>
+        <button class="btn ghost" id="exportAll">导出全部尺寸</button>
+      </div>
+      <div class="hint">导出为原始分辨率 PNG，可直接上传小红书 / 视频号。</div>
+    </div>
+
+  </aside>
+
+  <main class="stage">
+    <div class="canvas-host" id="host">
+      <canvas id="cv"></canvas>
+    </div>
+  </main>
+</div>
+
+<script>
+const SIZES = { "3:4":[1080,1440], "16:9":[1920,1080], "9:16":[1080,1920] };
+const ACCENTS = ["#f5b301","#3b82f6","#ff5a3c","#19c37d","#ffffff"];
+
+const TEMPLATES = {
+  news: {
+    name:"一周资讯",
+    fields:[
+      {k:"title", label:"主标题", t:"text", v:"一周射箭资讯"},
+      {k:"sub",   label:"英文副标题", t:"text", v:"Archery News"},
+      {k:"tag",   label:"角标（期数/日期）", t:"text", v:"6月第二周"},
+    ]
+  },
+  tips: {
+    name:"射箭技巧",
+    fields:[
+      {k:"label", label:"顶部标签", t:"text", v:"射箭技巧#14期"},
+      {k:"title", label:"大标题（换行分行，*星号*高亮）", t:"area", v:"90%人忽略的射箭细节\n*1招改善左右跑箭*"},
+    ]
+  },
+  people: {
+    name:"射箭人物",
+    fields:[
+      {k:"label", label:"顶部标签", t:"text", v:"射箭人物#第18期"},
+      {k:"title", label:"标题（换行分行，*星号*高亮）", t:"area", v:"00后黑马\n7岁射箭\n*中国11年来第一冠*"},
+      {k:"name",  label:"人物名", t:"text", v:"李梦麒"},
+    ]
+  }
+};
+
+const state = {
+  tpl:"news", size:"3:4", accent:"#f5b301",
+  img:null, circleImg:null,
+  scale:1, ox:0, oy:0, dragging:false,
+  data:{}
+};
+// seed data
+for(const t in TEMPLATES) for(const f of TEMPLATES[t].fields) state.data[t+"."+f.k]=f.v;
+
+const cv = document.getElementById('cv');
+const ctx = cv.getContext('2d');
+const host = document.getElementById('host');
+
+/* ---------- helpers ---------- */
+function rr(c,x,y,w,h,r){c.beginPath();c.moveTo(x+r,y);c.arcTo(x+w,y,x+w,y+h,r);c.arcTo(x+w,y+h,x,y+h,r);c.arcTo(x,y+h,x,y,r);c.arcTo(x,y,x+w,y,r);c.closePath();}
+function font(weight,size){return `${weight} ${size}px "PingFang SC","Microsoft YaHei","Noto Sans CJK SC","Hiragino Sans GB",sans-serif`;}
+function italicFont(weight,size){return `italic ${weight} ${size}px "Helvetica Neue",Arial,sans-serif`;}
+
+function drawCover(c,img,cw,ch,scale,ox,oy){
+  const ir=img.width/img.height, cr=cw/ch;
+  let w,h;
+  if(ir>cr){h=ch;w=ch*ir;}else{w=cw;h=cw/ir;}
+  w*=scale;h*=scale;
+  const x=(cw-w)/2+ox, y=(ch-h)/2+oy;
+  c.drawImage(img,x,y,w,h);
+}
+
+// parse a line into [{text,hi}] by * markers
+function segs(line){
+  const parts=line.split('*');const out=[];
+  for(let i=0;i<parts.length;i++){ if(parts[i]!=='') out.push({text:parts[i],hi:i%2===1}); }
+  return out;
+}
+
+function drawLineSegs(c,line,cx,y,size,weight,align,colNorm,colHi,strokeW){
+  c.font=font(weight,size);
+  c.textBaseline='alphabetic';
+  const ss=segs(line);
+  let total=0; for(const s of ss) total+=c.measureText(s.text).width;
+  let x;
+  if(align==='center') x=cx-total/2;
+  else if(align==='right') x=cx-total;
+  else x=cx;
+  for(const s of ss){
+    const col=s.hi?colHi:colNorm;
+    if(strokeW){c.lineWidth=strokeW;c.strokeStyle='rgba(0,0,0,.55)';c.lineJoin='round';c.strokeText(s.text,x,y);}
+    c.fillStyle=col;c.fillText(s.text,x,y);
+    x+=c.measureText(s.text).width;
+  }
+  return total;
+}
+
+function lineHeightOf(size){return size*1.18;}
+
+/* ---------- duotone for people bg ---------- */
+function duotoneCanvas(img,cw,ch,scale,ox,oy,dark,light){
+  const t=document.createElement('canvas');t.width=cw;t.height=ch;
+  const tc=t.getContext('2d');
+  drawCover(tc,img,cw,ch,scale,ox,oy);
+  const d=tc.getImageData(0,0,cw,ch);const p=d.data;
+  const dr=parseInt(dark.slice(1,3),16),dg=parseInt(dark.slice(3,5),16),db=parseInt(dark.slice(5,7),16);
+  const lr=parseInt(light.slice(1,3),16),lg=parseInt(light.slice(3,5),16),lb=parseInt(light.slice(5,7),16);
+  for(let i=0;i<p.length;i+=4){
+    const lum=(p[i]*0.299+p[i+1]*0.587+p[i+2]*0.114)/255;
+    p[i]=dr+(lr-dr)*lum;p[i+1]=dg+(lg-dg)*lum;p[i+2]=db+(lb-db)*lum;
+  }
+  tc.putImageData(d,0,0);
+  return t;
+}
+
+/* ---------- templates ---------- */
+function renderNews(W,H){
+  // bg
+  if(state.img) drawCover(ctx,state.img,W,H,state.scale,state.ox,state.oy);
+  else {ctx.fillStyle='#2b3340';ctx.fillRect(0,0,W,H);}
+  // slight bottom shade for safety (light)
+  const g=ctx.createLinearGradient(0,H*0.6,0,H);g.addColorStop(0,'rgba(0,0,0,0)');g.addColorStop(1,'rgba(0,0,0,.25)');
+  ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
+
+  const u=(W+H)/2/1260;
+  const horiz = state.size==='16:9';
+  const title=state.data['news.title']||'';
+  const sub=state.data['news.sub']||'';
+  const tag=state.data['news.tag']||'';
+
+  const ts=Math.round(96*u), ss=Math.round(40*u);
+  ctx.font=font(900,ts);const tw=ctx.measureText(title).width;
+  ctx.font=italicFont(800,ss);const sw=ctx.measureText(sub).width;
+  const padX=Math.round(46*u), padY=Math.round(34*u), gap=Math.round(10*u);
+  const boxW=Math.max(tw,sw)+padX*2;
+  const boxH=ts+gap+ss+padY*2;
+  let bx,by;
+  if(horiz){ bx=Math.round(70*u); by=H-boxH-Math.round(150*u); }
+  else { bx=Math.round((W-boxW)/2); by=Math.round(H*0.085); }
+
+  // white box
+  ctx.save();ctx.shadowColor='rgba(0,0,0,.25)';ctx.shadowBlur=30*u;ctx.shadowOffsetY=10*u;
+  ctx.fillStyle='#fff';rr(ctx,bx,by,boxW,boxH,Math.round(14*u));ctx.fill();ctx.restore();
+
+  // title
+  ctx.fillStyle='#111';ctx.font=font(900,ts);ctx.textBaseline='top';
+  ctx.fillText(title,bx+padX,by+padY);
+  // sub
+  ctx.fillStyle=state.accent==='#ffffff'?'#3b82f6':state.accent;
+  ctx.font=italicFont(800,ss);
+  ctx.fillText(sub,bx+padX,by+padY+ts+gap);
+
+  // tag box overlapping bottom-right
+  if(tag){
+    ctx.font=font(800,ss);const twr=ctx.measureText(tag).width;
+    const tgPadX=Math.round(24*u),tgPadY=Math.round(14*u);
+    const tgW=twr+tgPadX*2, tgH=ss+tgPadY*2;
+    const tgx=bx+boxW-tgW*0.45, tgy=by+boxH-tgH*0.5;
+    ctx.fillStyle='#2b2f36';rr(ctx,tgx,tgy,tgW,tgH,Math.round(8*u));ctx.fill();
+    ctx.fillStyle='#fff';ctx.textBaseline='middle';
+    ctx.fillText(tag,tgx+tgPadX,tgy+tgH/2);
+  }
+}
+
+function renderTips(W,H){
+  if(state.img) drawCover(ctx,state.img,W,H,state.scale,state.ox,state.oy);
+  else {ctx.fillStyle='#1d3a5f';ctx.fillRect(0,0,W,H);}
+  // top + bottom gradients
+  const gt=ctx.createLinearGradient(0,0,0,H*0.32);gt.addColorStop(0,'rgba(8,20,40,.7)');gt.addColorStop(1,'rgba(8,20,40,0)');
+  ctx.fillStyle=gt;ctx.fillRect(0,0,W,H*0.4);
+  const gb=ctx.createLinearGradient(0,H*0.5,0,H);gb.addColorStop(0,'rgba(0,0,0,0)');gb.addColorStop(1,'rgba(0,0,0,.72)');
+  ctx.fillStyle=gb;ctx.fillRect(0,H*0.45,W,H*0.55);
+
+  const u=(W+H)/2/1260;
+  const horiz=state.size==='16:9';
+  const label=state.data['tips.label']||'';
+  const title=(state.data['tips.title']||'').split('\n').filter(x=>x.length);
+
+  // optional circle detail (top-right)
+  if(state.circleImg){
+    const r=horiz?Math.round(H*0.30):Math.round(W*0.30);
+    const cx2=W-r-Math.round(48*u), cy2=r+Math.round(150*u);
+    ctx.save();ctx.beginPath();ctx.arc(cx2,cy2,r,0,Math.PI*2);ctx.closePath();
+    ctx.lineWidth=Math.round(8*u);ctx.strokeStyle='rgba(255,255,255,.9)';ctx.stroke();
+    ctx.clip();
+    const ci=state.circleImg, ir=ci.width/ci.height;
+    let w,h; if(ir>1){h=2*r;w=2*r*ir;}else{w=2*r;h=2*r/ir;}
+    ctx.drawImage(ci,cx2-w/2,cy2-h/2,w,h);
+    ctx.restore();
+  }
+
+  // top label  "射箭技巧#14期" — split on # to color the #
+  const ls=Math.round(46*u);
+  ctx.font=italicFont(800,ls);ctx.textBaseline='top';
+  const lx=horiz?Math.round(70*u):Math.round(56*u), ly=Math.round(64*u);
+  const lp=label.split('#');
+  let cxp=lx;
+  for(let i=0;i<lp.length;i++){
+    if(i>0){ctx.fillStyle=state.accent==='#ffffff'?'#f5b301':state.accent;ctx.fillText('#',cxp,ly);cxp+=ctx.measureText('#').width;}
+    ctx.fillStyle='#fff';ctx.fillText(lp[i],cxp,ly);cxp+=ctx.measureText(lp[i]).width;
+  }
+
+  // bottom big title
+  const bs=Math.round((horiz?92:104)*u);
+  const lh=lineHeightOf(bs);
+  const totalH=title.length*lh;
+  let y=H-Math.round(90*u)-totalH+bs*0.82;
+  const cx=lx; // left aligned
+  for(const line of title){
+    drawLineSegs(ctx,line,cx,y,bs,900,'left','#fff',state.accent,Math.round(6*u));
+    y+=lh;
+  }
+}
+
+function renderPeople(W,H){
+  if(state.img){
+    if(state.dragging){ // fast approximate duotone while dragging
+      drawCover(ctx,state.img,W,H,state.scale,state.ox,state.oy);
+      ctx.save();
+      ctx.globalCompositeOperation='saturation';ctx.fillStyle='#808080';ctx.fillRect(0,0,W,H);
+      ctx.globalCompositeOperation='multiply';ctx.fillStyle='#22427a';ctx.fillRect(0,0,W,H);
+      ctx.globalCompositeOperation='screen';ctx.fillStyle='#0a1530';ctx.fillRect(0,0,W,H);
+      ctx.restore();
+    } else {
+      const dt=duotoneCanvas(state.img,W,H,state.scale,state.ox,state.oy,'#0a1530','#cfe0ff');
+      ctx.drawImage(dt,0,0);
+    }
+  } else {ctx.fillStyle='#16233f';ctx.fillRect(0,0,W,H);}
+  // blue vignette
+  const g=ctx.createLinearGradient(0,0,0,H);
+  g.addColorStop(0,'rgba(20,40,80,.45)');g.addColorStop(0.5,'rgba(15,30,60,.25)');g.addColorStop(1,'rgba(5,12,30,.85)');
+  ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
+
+  const u=(W+H)/2/1260;
+  const horiz=state.size==='16:9';
+  const label=state.data['people.label']||'';
+  const title=(state.data['people.title']||'').split('\n').filter(x=>x.length);
+  const name=state.data['people.name']||'';
+
+  // top label
+  const ls=Math.round(44*u);
+  ctx.font=italicFont(800,ls);ctx.textBaseline='top';
+  const lx=Math.round(58*u), ly=Math.round(58*u);
+  const lp=label.split('#');let cxp=lx;
+  for(let i=0;i<lp.length;i++){
+    if(i>0){ctx.fillStyle=state.accent==='#ffffff'?'#f5b301':state.accent;ctx.fillText('#',cxp,ly);cxp+=ctx.measureText('#').width;}
+    ctx.fillStyle='#fff';ctx.fillText(lp[i],cxp,ly);cxp+=ctx.measureText(lp[i]).width;
+  }
+
+  // center-lower title block
+  const bs=Math.round((horiz?80:96)*u);
+  const lh=lineHeightOf(bs);
+  const ns=Math.round((horiz?96:120)*u);
+  const blockH=title.length*lh + (name?ns*1.25:0);
+  let y;
+  if(horiz){ y=H*0.42; } else { y=H - Math.round(150*u) - blockH + bs*0.8; }
+  const cx=W/2;
+  for(const line of title){
+    drawLineSegs(ctx,line,cx,y,bs,900,'center','#fff',state.accent,Math.round(7*u));
+    y+=lh;
+  }
+  if(name){
+    y+=ns*0.35;
+    drawLineSegs(ctx,name,cx,y,ns,900,'center','#fff',state.accent,Math.round(8*u));
+  }
+}
+
+/* ---------- main render ---------- */
+function render(){
+  const [W,H]=SIZES[state.size];
+  cv.width=W;cv.height=H;
+  ctx.clearRect(0,0,W,H);
+  if(state.tpl==='news') renderNews(W,H);
+  else if(state.tpl==='tips') renderTips(W,H);
+  else renderPeople(W,H);
+  document.getElementById('sizeBadge').textContent=`${W}×${H}`;
+}
+
+/* ---------- UI wiring ---------- */
+function buildFields(){
+  const box=document.getElementById('fields');box.innerHTML='';
+  for(const f of TEMPLATES[state.tpl].fields){
+    const id='fld_'+f.k;
+    const lab=document.createElement('label');lab.textContent=f.label;box.appendChild(lab);
+    let el;
+    if(f.t==='area'){el=document.createElement('textarea');}
+    else{el=document.createElement('input');el.type='text';}
+    el.id=id;el.value=state.data[state.tpl+'.'+f.k]||'';
+    el.addEventListener('input',()=>{state.data[state.tpl+'.'+f.k]=el.value;render();});
+    box.appendChild(el);
+  }
+  document.getElementById('circleWrap').style.display = state.tpl==='tips'?'block':'none';
+}
+
+function buildSwatches(){
+  const s=document.getElementById('swatches');s.innerHTML='';
+  for(const c of ACCENTS){
+    const d=document.createElement('div');d.className='swatch'+(c===state.accent?' on':'');
+    d.style.background=c; if(c==='#ffffff') d.style.boxShadow='inset 0 0 0 1px #888';
+    d.onclick=()=>{state.accent=c;buildSwatches();render();};
+    s.appendChild(d);
+  }
+}
+
+document.querySelectorAll('#tplSeg button').forEach(b=>b.onclick=()=>{
+  document.querySelectorAll('#tplSeg button').forEach(x=>x.classList.remove('on'));
+  b.classList.add('on');state.tpl=b.dataset.tpl;state.ox=0;state.oy=0;state.scale=1;
+  document.getElementById('zoom').value=100;buildFields();render();
+});
+document.querySelectorAll('#sizeSeg button').forEach(b=>b.onclick=()=>{
+  document.querySelectorAll('#sizeSeg button').forEach(x=>x.classList.remove('on'));
+  b.classList.add('on');state.size=b.dataset.size;render();
+});
+
+// image upload
+function loadImageFile(file,cb){
+  const r=new FileReader();r.onload=e=>{const im=new Image();im.onload=()=>cb(im);im.src=e.target.result;};r.readAsDataURL(file);
+}
+const drop=document.getElementById('drop'),file=document.getElementById('file');
+drop.onclick=()=>file.click();
+file.onchange=e=>{if(e.target.files[0])loadImageFile(e.target.files[0],im=>{state.img=im;state.ox=0;state.oy=0;render();});};
+['dragover','dragenter'].forEach(ev=>drop.addEventListener(ev,e=>{e.preventDefault();drop.classList.add('over');}));
+['dragleave','drop'].forEach(ev=>drop.addEventListener(ev,e=>{e.preventDefault();drop.classList.remove('over');}));
+drop.addEventListener('drop',e=>{const f=e.dataTransfer.files[0];if(f)loadImageFile(f,im=>{state.img=im;state.ox=0;state.oy=0;render();});});
+
+const dropCircle=document.getElementById('dropCircle'),fileCircle=document.getElementById('fileCircle');
+dropCircle.onclick=()=>fileCircle.click();
+fileCircle.onchange=e=>{if(e.target.files[0])loadImageFile(e.target.files[0],im=>{state.circleImg=im;render();});};
+dropCircle.addEventListener('dragover',e=>e.preventDefault());
+dropCircle.addEventListener('drop',e=>{e.preventDefault();const f=e.dataTransfer.files[0];if(f)loadImageFile(f,im=>{state.circleImg=im;render();});});
+
+// zoom
+document.getElementById('zoom').oninput=e=>{state.scale=e.target.value/100;render();};
+
+// drag to reposition
+let drag=null;
+host.addEventListener('pointerdown',e=>{drag={x:e.clientX,y:e.clientY,ox:state.ox,oy:state.oy};state.dragging=true;host.classList.add('dragging');host.setPointerCapture(e.pointerId);});
+host.addEventListener('pointermove',e=>{if(!drag)return;const k=cv.width/host.clientWidth;state.ox=drag.ox+(e.clientX-drag.x)*k;state.oy=drag.oy+(e.clientY-drag.y)*k;render();});
+host.addEventListener('pointerup',()=>{drag=null;state.dragging=false;host.classList.remove('dragging');render();});
+host.addEventListener('pointercancel',()=>{drag=null;state.dragging=false;host.classList.remove('dragging');render();});
+
+// export
+function safe(s){return (s||'封面').replace(/[\\\/:*?"<>|\n*]/g,'').slice(0,20);}
+function exportSize(size,cb){
+  const prev=state.size;state.size=size;render();
+  cv.toBlob(b=>{
+    const a=document.createElement('a');a.href=URL.createObjectURL(b);
+    const t=state.data[state.tpl+'.title']||state.data[state.tpl+'.label']||TEMPLATES[state.tpl].name;
+    a.download=`${TEMPLATES[state.tpl].name}_${safe(t)}_${size.replace(':','x')}.png`;
+    a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);state.size=prev;render();cb&&cb();},80);
+  },'image/png');
+}
+document.getElementById('exportOne').onclick=()=>exportSize(state.size);
+document.getElementById('exportAll').onclick=()=>{
+  const list=Object.keys(SIZES);let i=0;
+  (function next(){if(i>=list.length){return;}exportSize(list[i++],()=>setTimeout(next,200));})();
+};
+
+/* init */
+buildFields();buildSwatches();render();
+</script>
+</body>
+</html>
