@@ -4,6 +4,9 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>小红书封面生成器 · Archery</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;500;700;900&display=swap" rel="stylesheet">
 <style>
   :root{
     --bg:#0f1115; --panel:#171a21; --panel2:#1f2430; --line:#2a3140;
@@ -12,7 +15,7 @@
   }
   *{box-sizing:border-box}
   html,body{margin:0;height:100%}
-  body{background:var(--bg);color:var(--text);font:14px/1.5 -apple-system,"PingFang SC","Microsoft YaHei",sans-serif;display:flex;flex-direction:column}
+  body{background:var(--bg);color:var(--text);font:14px/1.5 "Noto Sans SC",-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;display:flex;flex-direction:column}
   header{padding:14px 22px;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:14px;flex-wrap:wrap}
   header h1{font-size:17px;margin:0;font-weight:800;letter-spacing:.5px}
   header .tag{font-size:12px;color:var(--muted)}
@@ -169,7 +172,9 @@ const host = document.getElementById('host');
 
 /* ---------- helpers ---------- */
 function rr(c,x,y,w,h,r){c.beginPath();c.moveTo(x+r,y);c.arcTo(x+w,y,x+w,y+h,r);c.arcTo(x+w,y+h,x,y+h,r);c.arcTo(x,y+h,x,y,r);c.arcTo(x,y,x+w,y,r);c.closePath();}
-function font(weight,size){return `${weight} ${size}px "PingFang SC","Microsoft YaHei","Noto Sans CJK SC","Hiragino Sans GB",sans-serif`;}
+// slanted parallelogram: top edge shifted right by sk (right-leaning, italic-like)
+function para(c,x,y,w,h,sk){c.beginPath();c.moveTo(x+sk,y);c.lineTo(x+w+sk,y);c.lineTo(x+w,y+h);c.lineTo(x,y+h);c.closePath();}
+function font(weight,size){return `${weight} ${size}px "Noto Sans SC","Source Han Sans SC","Source Han Sans CN","思源黑体","PingFang SC","Microsoft YaHei",sans-serif`;}
 function italicFont(weight,size){return `italic ${weight} ${size}px "Helvetica Neue",Arial,sans-serif`;}
 
 function drawCover(c,img,cw,ch,scale,ox,oy){
@@ -243,33 +248,37 @@ function renderNews(W,H){
   ctx.font=font(900,ts);const tw=ctx.measureText(title).width;
   ctx.font=italicFont(800,ss);const sw=ctx.measureText(sub).width;
   const padX=Math.round(46*u), padY=Math.round(34*u), gap=Math.round(10*u);
-  const boxW=Math.max(tw,sw)+padX*2;
+  const rectW=Math.max(tw,sw)+padX*2;       // bottom-edge length of parallelogram
   const boxH=ts+gap+ss+padY*2;
+  const sk=Math.round(boxH*0.16);            // top-edge rightward slant
+  const totalW=rectW+sk;                      // full visual width incl. slant
   let bx,by;
   if(horiz){ bx=Math.round(70*u); by=H-boxH-Math.round(150*u); }
-  else { bx=Math.round((W-boxW)/2); by=Math.round(H*0.085); }
+  else { bx=Math.round((W-totalW)/2); by=Math.round(H*0.085); }
+  const txtX=bx+padX+sk;                       // keep text clear of slanted left edge
 
-  // white box
+  // white slanted parallelogram
   ctx.save();ctx.shadowColor='rgba(0,0,0,.25)';ctx.shadowBlur=30*u;ctx.shadowOffsetY=10*u;
-  ctx.fillStyle='#fff';rr(ctx,bx,by,boxW,boxH,Math.round(14*u));ctx.fill();ctx.restore();
+  ctx.fillStyle='#fff';para(ctx,bx,by,rectW,boxH,sk);ctx.fill();ctx.restore();
 
   // title
   ctx.fillStyle='#111';ctx.font=font(900,ts);ctx.textBaseline='top';
-  ctx.fillText(title,bx+padX,by+padY);
+  ctx.fillText(title,txtX,by+padY);
   // sub
   ctx.fillStyle=state.accent==='#ffffff'?'#3b82f6':state.accent;
   ctx.font=italicFont(800,ss);
-  ctx.fillText(sub,bx+padX,by+padY+ts+gap);
+  ctx.fillText(sub,txtX,by+padY+ts+gap);
 
-  // tag box overlapping bottom-right
+  // tag box (also slanted) overlapping bottom-right
   if(tag){
     ctx.font=font(800,ss);const twr=ctx.measureText(tag).width;
-    const tgPadX=Math.round(24*u),tgPadY=Math.round(14*u);
-    const tgW=twr+tgPadX*2, tgH=ss+tgPadY*2;
-    const tgx=bx+boxW-tgW*0.45, tgy=by+boxH-tgH*0.5;
-    ctx.fillStyle='#2b2f36';rr(ctx,tgx,tgy,tgW,tgH,Math.round(8*u));ctx.fill();
+    const tgPadX=Math.round(26*u),tgPadY=Math.round(14*u);
+    const tgH=ss+tgPadY*2, tgSk=Math.round(tgH*0.18);
+    const tgW=twr+tgPadX*2;
+    const tgx=bx+rectW-tgW*0.40, tgy=by+boxH-tgH*0.5;
+    ctx.fillStyle='#2b2f36';para(ctx,tgx,tgy,tgW,tgH,tgSk);ctx.fill();
     ctx.fillStyle='#fff';ctx.textBaseline='middle';
-    ctx.fillText(tag,tgx+tgPadX,tgy+tgH/2);
+    ctx.fillText(tag,tgx+tgPadX+tgSk*0.5,tgy+tgH/2);
   }
 }
 
@@ -469,6 +478,14 @@ document.getElementById('exportAll').onclick=()=>{
 
 /* init */
 buildFields();buildSwatches();render();
+// re-render once 思源黑体 / Noto Sans SC webfont is ready (no blocking; local font used as fallback)
+if(document.fonts&&document.fonts.ready){
+  Promise.all([
+    document.fonts.load('900 96px "Noto Sans SC"'),
+    document.fonts.load('700 40px "Noto Sans SC"')
+  ]).then(()=>render()).catch(()=>{});
+  document.fonts.ready.then(()=>render());
+}
 </script>
 </body>
 </html>
